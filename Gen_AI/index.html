@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WhatsApp Chat Analyzer</title>
+  <meta name="description" content="Analyze exported WhatsApp chats: sentiment, peak activity, message counts, keywords, charts – all offline in your browser." />
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+/* 🌟 Global Layout */
+html, body {
+  height: 100%;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: #f9fafb;
+  color: #1e293b;
+  margin: 0;
+}
+
+/* 🌟 Header */
+header {
+  text-align: center;
+  padding: 2rem 1rem;
+}
+header h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+header p {
+  color: #64748b;
+}
+
+/* 🌟 Card Layout */
+.card {
+  background: #ffffff;
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+/* 🌟 Summary Cards */
+#summaryCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1rem;
+  margin: 2rem 0;
+}
+#summaryCards .card {
+  text-align: center;
+}
+#summaryCards .card div:first-child {
+  font-size: 0.9rem;
+  color: #64748b;
+}
+#summaryCards .card div:last-child {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+/* 🌟 Buttons */
+button, label[for="fileInput"] {
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.6rem;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  background: #2563eb;
+  color: #ffffff;
+}
+button:hover, label[for="fileInput"]:hover {
+  background: #1d4ed8;
+}
+#btnExport {
+  background: #16a34a;
+}
+#btnExport:hover {
+  background: #15803d;
+}
+#btnReset {
+  background: #dc2626;
+}
+#btnReset:hover {
+  background: #b91c1c;
+}
+
+/* 🌟 Tables */
+.scrollx {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+th {
+  background: #f1f5f9;
+  color: #334155;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.75rem;
+  text-transform: uppercase;
+}
+td {
+  border-top: 1px solid #e2e8f0;
+  padding: 0.75rem;
+  font-size: 0.9rem;
+}
+tr:hover td {
+  background: #f9fafb;
+}
+
+/* 🌟 Heatmap */
+.heatmap-cell {
+  border-radius: 0.4rem;
+  padding: 0.5rem;
+  text-align: center;
+  background: #e2e8f0;
+  font-size: 0.8rem;
+  color: #1e293b;
+}
+.heatmap-cell:hover {
+  background: #93c5fd;
+  color: white;
+  font-weight: 600;
+}
+
+/* 🌟 Footer */
+footer {
+  margin-top: 3rem;
+  padding: 1rem;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+</style>
+
+</head>
+<body class="min-h-full bg-gradient-to-br from-slate-100 via-stone-100 to-emerald-50 text-slate-800">
+  <header class="max-w-7xl mx-auto px-4 pt-8 pb-4">
+    <div class="flex items-center justify-between">
+      <h1 class="text-3xl md:text-4xl font-bold tracking-tight">WhatsApp Chat Analyzer</h1>
+      <a href="#" id="btnReset" class="hidden md:inline-block text-sm px-4 py-2 rounded-xl bg-slate-900 text-white shadow hover:shadow-md">Reset</a>
+    </div>
+    <p class="mt-2 text-slate-600">Drop your exported <span class="font-semibold">.txt</span> chat (without media) here. Everything runs locally in your browser – no uploads.</p>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pb-24 space-y-6">
+    <!-- Uploader / Input -->
+    <section class="card">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <label for="fileInput" class="cursor-pointer px-4 py-3 rounded-2xl bg-emerald-600 text-white shadow hover:shadow-md">Upload .txt</label>
+          <input id="fileInput" type="file" accept=".txt" class="hidden" />
+          <button id="btnSample" class="px-4 py-3 rounded-2xl bg-slate-900 text-white shadow hover:shadow-md">Try Sample</button>
+        </div>
+        <div class="flex-1">
+          <textarea id="pasteArea" rows="3" placeholder="…or paste chat text here and click Analyze" class="w-full mt-2 md:mt-0 code rounded-2xl border border-slate-200 p-3 bg-white/70 focus:ring-2 focus:ring-emerald-400"></textarea>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="btnAnalyze" class="px-5 py-3 rounded-2xl bg-emerald-500 text-white font-semibold shadow hover:shadow-md">Analyze</button>
+          <button id="btnExport" class="px-5 py-3 rounded-2xl bg-white text-slate-900 border border-slate-200 shadow hover:shadow-md">Export CSVs</button>
+        </div>
+      </div>
+      <p class="mt-3 text-xs text-slate-500">Privacy note: Parsing happens fully in-browser. Nothing leaves your device.</p>
+    </section>
+
+    <!-- Summary Cards -->
+    <section class="grid-cards" id="summaryCards">
+      <!-- Filled by JS -->
+    </section>
+
+    <!-- Charts -->
+    <section class="grid lg:grid-cols-2 gap-6">
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Messages per Day</h2>
+        <canvas id="chartDaily"></canvas>
+      </div>
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Top Participants</h2>
+        <canvas id="chartUsers"></canvas>
+      </div>
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Hourly Activity</h2>
+        <div id="hourHeat" class="scrollx"></div>
+      </div>
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Sentiment Over Time</h2>
+        <canvas id="chartSent"></canvas>
+      </div>
+    </section>
+
+    <!-- Tables -->
+    <section class="grid lg:grid-cols-2 gap-6">
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Top Keywords</h2>
+        <div class="scrollx">
+          <table id="tblKeywords" class="min-w-full text-sm"></table>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="text-xl font-semibold mb-3">Link & Media Stats</h2>
+        <div class="scrollx">
+          <table id="tblLinks" class="min-w-full text-sm"></table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-500">
+      <p>Built as a single‑file front‑end app. Compatible with common WhatsApp export formats (Android/iOS, 12/24h). No data leaves your browser.</p>
+    </footer>
+  </main>
+
+  <script>
+  /******************** Utils ********************/
+  const $ = sel => document.querySelector(sel);
+
+  function download(filename, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type: 'text/plain'}));
+    a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+  }
+
+  function toCSV(rows) {
+    if (!rows.length) return '';
+    const esc = v => '"' + String(v).replaceAll('"', '""') + '"';
+    const header = Object.keys(rows[0]).map(esc).join(',');
+    const body = rows.map(r => Object.values(r).map(esc).join(',')).join('\n');
+    return header + '\n' + body;
+  }
+
+  function formatNumber(n){ return n.toLocaleString(); }
+
+  /******************** Stopwords & Sentiment ********************/
+  // Minimal English stopwords (can extend or localize as needed)
+  const STOPWORDS = new Set("a,an,and,the,of,to,in,is,are,for,from,that,this,with,on,at,by,be,as,was,were,it,or,if,so,we,they,you,i,me,my,our,us,them,he,she,his,her,not,no,yes,do,does,did,have,has,had,but,about,into,over,too,very,can,could,should,would,will,just,up,down,out,what,when,where,why,how,there,here,than,then,also,more,most,less,least,been,being,off,via".split(','));
+
+  // Tiny AFINN-like sentiment lexicon (balanced for demo; feel free to expand)
+  const SENTI = new Map([
+    ['good', 2], ['great', 3], ['awesome', 3], ['nice', 2], ['happy', 2], ['love', 3], ['like',1], ['fun',2],
+    ['bad', -2], ['sad', -2], ['angry', -3], ['hate', -3], ['terrible', -3], ['awful', -3], ['late', -1], ['sorry', -1],
+    ['lol',1], ['haha',1], ['thanks',1], ['thank',1], ['sick',-1], ['cool',2], ['win',2], ['lost',-2]
+  ]);
+
+  const URL_RE = /(https?:\/\/[^\s>]+|www\.[^\s>]+)/ig;
+  const MEDIA_FLAGS = ["<Media omitted>", "image omitted", "audio omitted", "video omitted", "GIF omitted"]; // common variants
+
+  /******************** Parsing ********************/
+  // Supports common export formats:
+  // 1) "12/5/21, 9:27 pm - Name: message"
+  // 2) "12/5/21, 21:27 - Name: message"
+  // 3) "[12/5/21, 9:27:14 PM] Name: message"
+  // 4) "12/5/2021, 9:27 PM - Name: message"
+  const RX_ANDROID = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}),\s(\d{1,2}:\d{2})(?:[:\d]{0,3})?\s?(AM|PM|am|pm)?\s-\s([^:]+?):\s([\s\S]*)$/;
+  const RX_IOS = /^\[(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}),\s(\d{1,2}:\d{2})(?::\d{2})?\s?(AM|PM|am|pm)?\]\s([^:]+?):\s([\s\S]*)$/;
+
+  function normalizeDate(dmy){
+    // Return ISO yyyy-mm-dd from dd/mm/yy or mm/dd/yy (ambiguous). We'll attempt both by checking <=12 heuristic.
+    // We won't guess locale perfectly, but charts still work consistently.
+    const parts = dmy.replaceAll('-', '/').split('/').map(n=>parseInt(n,10));
+    let [a,b,c] = parts; // a,b could be day/month in either order
+    if (c < 100) c += 2000; // assume 20xx
+    // Heuristic: if a > 12 => day first; if b > 12 => month first; else assume day first.
+    let day, month; if (a > 12) { day=a; month=b; } else if (b > 12) { day=b; month=a; } else { day=a; month=b; }
+    const mm = String(month).padStart(2,'0');
+    const dd = String(day).padStart(2,'0');
+    return `${c}-${mm}-${dd}`;
+  }
+
+  function to24h(hhmm, ampm){
+    let [h,m] = hhmm.split(':').map(n=>parseInt(n,10));
+    if (!ampm) return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+    const ap = ampm.toLowerCase();
+    if (ap === 'pm' && h !== 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  }
+
+  function parseChat(text){
+    const lines = text.replace(/\r/g,'').split('\n');
+    const msgs = [];
+    let current = null;
+    for (const raw of lines){
+      const line = raw.trim(); if (!line) continue;
+      let m = line.match(RX_ANDROID) || line.match(RX_IOS);
+      if (m){
+        const isIOS = Boolean(line.match(RX_IOS));
+        const date = normalizeDate(m[1]);
+        const time24 = to24h(m[2], m[3]);
+        const name = m[4].trim();
+        const text = m[5] ? m[5].trim() : '';
+        current = { date, time: time24, name, text };
+        msgs.push(current);
+      } else if (current) {
+        // continuation of previous message (multiline)
+        current.text += "\n" + line;
+      }
+    }
+    return msgs;
+  }
+
+  /******************** Analysis ********************/
+  function analyzeMessages(msgs){
+    const daily = new Map();
+    const hourly = Array.from({length:24}, (_,h)=>({hour:h,count:0}))
+    const byUser = new Map();
+    const links = [];
+    const media = [];
+    const words = new Map();
+    const sentPerDay = new Map();
+
+    for (const m of msgs){
+      daily.set(m.date, (daily.get(m.date)||0)+1);
+      const hour = parseInt(m.time.split(':')[0],10); hourly[hour].count++;
+      byUser.set(m.name, (byUser.get(m.name)||0)+1);
+
+      // Links & Media
+      const urlMatches = m.text.match(URL_RE) || [];
+      for (const u of urlMatches) links.push({date:m.date, time:m.time, user:m.name, url:u});
+      if (MEDIA_FLAGS.some(flag => m.text.includes(flag))) media.push({date:m.date, time:m.time, user:m.name, type:'media'});
+
+      // Tokenize words
+      const tokens = m.text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
+      let ssum = 0;
+      for (const t of tokens){
+        if (STOPWORDS.has(t)) continue;
+        words.set(t, (words.get(t)||0)+1);
+        if (SENTI.has(t)) ssum += SENTI.get(t);
+      }
+      sentPerDay.set(m.date, (sentPerDay.get(m.date)||0) + ssum);
+    }
+
+    // Prepare arrays
+    const dailyArr = Array.from(daily.entries()).map(([date,count])=>({date,count})).sort((a,b)=>a.date.localeCompare(b.date));
+    const usersArr = Array.from(byUser.entries()).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count);
+    const wordsArr = Array.from(words.entries()).map(([word,count])=>({word,count})).sort((a,b)=>b.count-a.count).slice(0,50);
+    const sentArr = dailyArr.map(({date})=>({date, score: sentPerDay.get(date)||0}));
+
+    return { dailyArr, usersArr, wordsArr, hourly, links, media, totals: { messages: msgs.length, days: daily.size, participants: byUser.size, links: links.length, media: media.length } };
+  }
+
+  /******************** Rendering ********************/
+  let chartDaily, chartUsers, chartSent;
+
+  function renderSummary(t){
+    const el = $('#summaryCards');
+    el.innerHTML = `
+      <div class="card"><div class="text-slate-500 text-sm">Total Messages</div><div class="text-3xl font-bold">${formatNumber(t.messages)}</div></div>
+      <div class="card"><div class="text-slate-500 text-sm">Active Days</div><div class="text-3xl font-bold">${formatNumber(t.days)}</div></div>
+      <div class="card"><div class="text-slate-500 text-sm">Participants</div><div class="text-3xl font-bold">${formatNumber(t.participants)}</div></div>
+      <div class="card"><div class="text-slate-500 text-sm">Links Shared</div><div class="text-3xl font-bold">${formatNumber(t.links)}</div></div>
+      <div class="card"><div class="text-slate-500 text-sm">Media Messages</div><div class="text-3xl font-bold">${formatNumber(t.media)}</div></div>
+    `;
+  }
+
+  function renderCharts(data){
+    const ctxD = $('#chartDaily').getContext('2d');
+    const ctxU = $('#chartUsers').getContext('2d');
+    const ctxS = $('#chartSent').getContext('2d');
+
+    if (chartDaily) chartDaily.destroy();
+    if (chartUsers) chartUsers.destroy();
+    if (chartSent) chartSent.destroy();
+
+    chartDaily = new Chart(ctxD, {
+      type: 'line',
+      data: {
+        labels: data.dailyArr.map(d=>d.date),
+        datasets: [{ label: 'Messages', data: data.dailyArr.map(d=>d.count), tension: 0.25 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } }
+    });
+    $('#chartDaily').parentElement.style.height = '320px';
+
+    chartUsers = new Chart(ctxU, {
+      type: 'bar',
+      data: {
+        labels: data.usersArr.slice(0,10).map(u=>u.name),
+        datasets: [{ label: 'Messages', data: data.usersArr.slice(0,10).map(u=>u.count) }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } }
+    });
+    $('#chartUsers').parentElement.style.height = '320px';
+
+    chartSent = new Chart(ctxS, {
+      type: 'line',
+      data: { labels: data.dailyArr.map(d=>d.date), datasets: [{ label: 'Sentiment score', data: data.dailyArr.map(d=> (data.sentMap? data.sentMap.get(d.date)||0 : 0) ) }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } }
+    });
+    $('#chartSent').parentElement.style.height = '320px';
+
+    // Fix sentiment dataset using computed results
+    chartSent.data.datasets[0].data = data.sentArr.map(s=>s.score);
+    chartSent.data.labels = data.sentArr.map(s=>s.date);
+    chartSent.update();
+
+    // Hourly heatmap (simple table with shades)
+    const max = Math.max(...data.hourly.map(h=>h.count), 1);
+    const heat = document.createElement('table');
+    heat.className = 'min-w-full text-sm';
+    const thead = document.createElement('thead');
+    thead.innerHTML = '<tr><th class="text-left p-2">Hour</th><th class="text-left p-2">Messages</th><th class="text-left p-2">Intensity</th></tr>';
+    heat.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    data.hourly.forEach(({hour,count})=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="p-2">${String(hour).padStart(2,'0')}:00</td><td class="p-2">${count}</td>`;
+      const td = document.createElement('td');
+      const intensity = count / max; // 0..1
+      const bg = `rgba(16, 185, 129, ${0.15 + 0.65*intensity})`; // emerald with alpha
+      const div = document.createElement('div');
+      div.className = 'heatmap-cell';
+      div.style.background = bg; div.textContent = ' ';
+      td.appendChild(div); tr.appendChild(td); tbody.appendChild(tr);
+    });
+    heat.appendChild(tbody);
+    const holder = $('#hourHeat'); holder.innerHTML = ''; holder.appendChild(heat);
+  }
+
+  function renderTables(data){
+    // Keywords
+    const kw = $('#tblKeywords');
+    kw.innerHTML = '<thead><tr><th class="p-2 text-left">#</th><th class="p-2 text-left">Word</th><th class="p-2 text-left">Count</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    data.wordsArr.forEach((w,i)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="p-2">${i+1}</td><td class="p-2">${w.word}</td><td class="p-2">${w.count}</td>`;
+      tb.appendChild(tr);
+    });
+    kw.appendChild(tb);
+
+    // Links & Media summary
+    const lm = $('#tblLinks');
+    lm.innerHTML = '<thead><tr><th class="p-2 text-left">Metric</th><th class="p-2 text-left">Count</th></tr></thead>';
+    const tb2 = document.createElement('tbody');
+    const rows = [
+      { k: 'Total Links', v: data.links.length },
+      { k: 'Total Media Messages', v: data.media.length },
+      { k: 'Peak Hour', v: (()=>{ const max = data.hourly.reduce((a,b)=> a.count>b.count?a:b); return `${String(max.hour).padStart(2,'0')}:00 (${max.count})`; })() },
+      { k: 'Most Active Day', v: (()=>{ const max = data.dailyArr.reduce((a,b)=> a.count>b.count?a:b, {date:'-',count:0}); return `${max.date} (${max.count})`; })() },
+      { k: 'Top Participant', v: (data.usersArr[0] ? `${data.usersArr[0].name} (${data.usersArr[0].count})` : '-') },
+    ];
+    for (const r of rows){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="p-2">${r.k}</td><td class="p-2">${r.v}</td>`; tb2.appendChild(tr);
+    }
+    lm.appendChild(tb2);
+  }
+
+  /******************** Export ********************/
+  function exportCSVs(raw, data){
+    const msgs = raw; // already array of messages
+    const csvMsgs = toCSV(msgs.map(m=>({date:m.date, time:m.time, user:m.name, text:m.text.replaceAll('\n',' ') })));
+    const csvDaily = toCSV(data.dailyArr);
+    const csvUsers = toCSV(data.usersArr);
+    const csvLinks = toCSV(data.links);
+    const csvMedia = toCSV(data.media);
+
+    download('messages.csv', csvMsgs);
+    download('daily_counts.csv', csvDaily);
+    download('participants.csv', csvUsers);
+    if (data.links.length) download('links.csv', csvLinks);
+    if (data.media.length) download('media.csv', csvMedia);
+  }
+
+  /******************** Wire‑up ********************/
+  let parsed = [];
+  let analyzed = null;
+
+  async function handleText(text){
+    parsed = parseChat(text);
+    if (!parsed.length){
+      alert('No messages were parsed. Make sure you used WhatsApp "Export chat" (without media) and selected the .txt file.');
+      return;
+    }
+    analyzed = analyzeMessages(parsed);
+    renderSummary(analyzed.totals);
+    // Attach sentiment array for chart
+    analyzed.sentArr = analyzed.dailyArr.map(({date})=>({date, score: 0}));
+    // recompute with real sentiment scores
+    const sentPerDay = new Map();
+    for (const m of parsed){
+      const tokens = m.text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
+      let ssum = 0; for (const t of tokens){ if (SENTI.has(t)) ssum += SENTI.get(t); }
+      sentPerDay.set(m.date, (sentPerDay.get(m.date)||0) + ssum);
+    }
+    analyzed.sentArr = analyzed.dailyArr.map(({date})=>({date, score: sentPerDay.get(date)||0}));
+
+    renderCharts(analyzed);
+    renderTables(analyzed);
+  }
+
+  $('#fileInput').addEventListener('change', (e)=>{
+    const f = e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => handleText(reader.result);
+    reader.readAsText(f);
+  });
+
+  $('#btnAnalyze').addEventListener('click', ()=>{
+    const val = $('#pasteArea').value.trim();
+    if (!val) { alert('Paste chat text or upload a file first.'); return; }
+    handleText(val);
+  });
+
+  $('#btnExport').addEventListener('click', ()=>{
+    if (!parsed.length || !analyzed) { alert('Analyze a chat first.'); return; }
+    exportCSVs(parsed, analyzed);
+  });
+
+  $('#btnReset').addEventListener('click', ()=>{ location.reload(); });
+
+  // Small synthetic sample to demo quickly (mix of formats)
+  const SAMPLE = `12/5/21, 9:27 pm - Alex: hey! party this weekend?\n12/5/21, 9:28 pm - Sam: sounds great lol\n12/5/21, 9:29 pm - Alex: awesome, I love this group\n12/6/21, 08:10 - Jordan: Late night yesterday, sorry guys\n[12/6/21, 9:12:14 AM] Sam: check this https://example.com\n12/6/21, 9:15 pm - Alex: <Media omitted>\n12/7/21, 21:00 - Jordan: terrible traffic but fun party\n12/7/21, 21:05 - Sam: great pics haha\n`;
+  $('#btnSample').addEventListener('click', ()=>{
+    $('#pasteArea').value = SAMPLE; window.scrollTo({top: 0, behavior: 'smooth'});
+  });
+
+  </script>
+</body>
+</html>
